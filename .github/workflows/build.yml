@@ -1,0 +1,28 @@
+name: Build WDA
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: |
+          xcodebuild clean build-for-testing \
+            -project WebDriverAgent.xcodeproj \
+            -derivedDataPath build \
+            -scheme WebDriverAgentRunner \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Package IPA
+        run: |
+          mkdir Payload
+          ditto build/Build/Products/Debug-iphoneos/WebDriverAgentRunner-Runner.app \
+                Payload/WebDriverAgentRunner-Runner.app
+          zip -r WebDriverAgentRunner-Runner.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WebDriverAgentRunner-Runner
+          path: WebDriverAgentRunner-Runner.ipa
