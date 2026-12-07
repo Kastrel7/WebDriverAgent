@@ -146,7 +146,18 @@ didFinishCollectingMetrics:(NSURLSessionTaskMetrics *)metrics {
 - (void)URLSession:(NSURLSession *)session dataTask:(NSURLSessionDataTask *)dataTask
 didReceiveResponse:(NSURLResponse *)response
  completionHandler:(void (^)(NSURLSessionResponseDisposition))completionHandler {
-  @synchronized (self) { _status = ((NSHTTPURLResponse *)response).statusCode; }
+  NSInteger code = ((NSHTTPURLResponse *)response).statusCode;
+  @synchronized (self) {
+    if (dataTask == _task) {
+      _status = code;
+      if (code < 200 || code >= 300) {
+        _lastError = [NSString stringWithFormat:@"HTTP %ld", (long)code];
+        completionHandler(NSURLSessionResponseCancel);   // don't download the error page
+        return;
+      }
+      _lastError = nil;                                  // healthy again, clear old errors
+    }
+  }
   completionHandler(NSURLSessionResponseAllow);
 }
 
@@ -168,7 +179,7 @@ didCompleteWithError:(NSError *)error {
   @synchronized (self) {
     if (!_running || task != _task) return;     // we stopped it ourselves
     if (error) {
-      _lastError = error.localizedDescription;
+      if (error.code != NSURLErrorCancelled) _lastError = error.localizedDescription;
       NSInteger run = _runId;
       dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC),
                      dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
